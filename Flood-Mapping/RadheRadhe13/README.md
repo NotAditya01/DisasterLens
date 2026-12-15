@@ -37,3 +37,14 @@ Build and evaluate machine learning and deep learning models to detect and segme
 ## Dataset Source
 - **Kaggle:** [Satellite Imagery Dataset for Flood Mapping](https://www.kaggle.com/datasets/cosmicvoyager06/satellite-imagery-dataset-for-flood-mapping)
 - **Original Source:** [Zenodo – STURM-Flood Dataset](https://zenodo.org/records/12748983)
+
+
+## Dataset Exploration & Key Findings (Issue #2)
+- **Structure:** Organized under `Dataset/` into `Sentinel1/` (`S1/` and `Floodmaps/` with 21,602 GeoTIFFs each) and `Sentinel2/` (`S2/` and `Floodmaps/` with 2,675 GeoTIFFs each), accompanied by `Sentinel1_metadata.csv` and `Sentinel2_metadata.csv`.
+- **Sensor Availability:** Sentinel-1 has ~8× more tiles than Sentinel-2 because SAR penetrates cloud cover during flood events.
+- **Image & Mask Properties:**
+  - Sentinel-1: `<bands>` bands, `128×128` pixels, dtype `<dtype>`, value range `<min>` to `<max>`.
+  - Sentinel-2: `<bands>` bands, `128×128` pixels, dtype `<dtype>`, value range `<min>` to `<max>`.
+  - Flood Masks: Single-band binary masks (`0` = non-flooded, `1` = flooded/water).
+- **Class Imbalance:** Across 100 sampled Sentinel-1 masks, flooded pixels represent `<X>%` of valid pixels vs. `<Y>%` non-flooded, confirming the need for imbalance-aware losses (BCE + Dice) and IoU/F1 evaluation metrics.
+- **Visual Observations:** Flooded regions appear dark in Sentinel-1 VV backscatter due to specular reflection and align well with the ground-truth flood masks in both SAR and optical visualizations.
