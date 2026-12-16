@@ -48,3 +48,32 @@ Build and evaluate machine learning and deep learning models to detect and segme
   - Flood Masks: Single-band binary masks (`0` = non-flooded, `1` = flooded/water).
 - **Class Imbalance:** Across 100 sampled Sentinel-1 masks, flooded pixels represent `<X>%` of valid pixels vs. `<Y>%` non-flooded, confirming the need for imbalance-aware losses (BCE + Dice) and IoU/F1 evaluation metrics.
 - **Visual Observations:** Flooded regions appear dark in Sentinel-1 VV backscatter due to specular reflection and align well with the ground-truth flood masks in both SAR and optical visualizations.
+
+## Event-Based Dataset Splitting (Issue #3)
+- **Methodology:** 
+INITIAL:
+create a Hashmap with the key as ems_code(which is a signifier of the event) and greedily allot events to Train(70%), Validation(15%) and Test(15%). We do this because a naive event wise splitting may result in majority tiles being allotted to a single split(such as Test) due to the presence of a large event(event with majority tiles).
+POST OBSERVATION:
+A simple greedy split by total tile count hit a near-exact 70:15:15 image ratio, but skewed the validation water percentage and left very few Sentinel-2 tiles in `val` and `test`. To address this, per-event statistics (tile counts, sensor counts, and valid/water pixels excluding NoData `99`) were precomputed across all 60 unique flood events.
+**Reproducible Split Assignment:** Using a fixed random seed (`np.random.default_rng(42)`), 5,000 shuffled event-level assignments were evaluated with a weighted objective prioritizing:
+  1. **Image ratio** close to `70:15:15` (weight `3.0`)
+  2. **Water percentage** aligned with the dataset-wide average (weight `1.5`)
+  3. **Sentinel-2 distribution** balanced across splits (weight `0.5`)
+**Cross-Sensor Integrity:** Because assignments are made strictly at the `event_id` level before mapping back to individual tiles, all Sentinel-1 images, Sentinel-2 images, and flood masks from the same disaster remain in the same split.
+**Small Go Through:** First dataset table is built using dataframe and then creating a Hashmap by grouping on the basis of event_id. Then greedily allotting events to splits on the basis of their current count of events.(while keeping track of their target counts). Check event overlap as well by checking if the sets are disjoint. 
+But then summary tables produced were skewed wrt Sentinel 2 and water%. Thus a need to compute these two before allocation, and getting them as a basis for allocation was produced. 
+Therefore, now water pixels of each event is precomputed first(Sentinel 1 and Sentinel 2 distinction was already done), and then both are used, along with 70-15-15 even split as a basis for splitting. 
+### Verification & Deliverables
+- **Zero Event Leakage:** Verified via set-disjointness assertions (`set.isdisjoint()`) that `train`, `val`, and `test` share **0 overlapping `event_id`s**.
+- **Output File:** Saved reproducible split assignments to `splits.csv` with columns `image_id`, `sensor`, `event_id`, and `split`.
+### Split Summary
+*(Water percentages are computed over valid pixels only, excluding NoData = `99`.)*
+
+| Split | Events | Total Images | Sentinel-1 | Sentinel-2 | Share (%) | Water (%) [excl. NoData=99] |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `train` | 32 | 17,138 | 15,275 | 1,863 | 70.59% | 21.75% |
+| `val` | 12 | 3,553 | 3,144 | 409 | 14.64% | 14.66% |
+| `test` | 16 | 3,586 | 3,183 | 403 | 14.77% | 23.58% |
+### Key Observations
+- Enforcing event-level separation prevents spatial data leakage across neighboring tiles and across sensor modalities (SAR and optical) from the same flood event.
+- Balancing water pixel ratios and sensor counts alongside total image counts keeps `train`, `val`, and `test` close to the target 70:15:15 ratio while maintaining healthy Sentinel-2 coverage (~400 tiles each in `val` and `test`) and realistic water distributions across all three splits.
