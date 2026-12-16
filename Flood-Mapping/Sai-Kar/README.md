@@ -19,3 +19,13 @@ The objective of this work is to explore flood mapping techniques and understand
 
 ## Expected Outcome
 Develop an understanding of the flood mapping workflow and produce visualizations or analysis that help identify flood-affected areas.
+## Dataset Source
+
+The project identifies the **STURM-Flood dataset** as its dataset for flood mapping.
+
+- **Dataset:** STURM-Flood
+- **Source:** https://github.com/STURM-WEO/STURM-Flood
+- **Purpose:** Satellite imagery and corresponding flood masks for flood extent mapping.
+- **Current status:** Dataset identified; downloading and preprocessing are planned for the next stage.
+
+The dataset will be explored for understanding satellite imagery, flood masks, and flood detection techniques.
