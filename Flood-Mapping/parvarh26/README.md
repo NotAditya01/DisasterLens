@@ -24,3 +24,23 @@ Explored the **STURM-Flood** dataset ([Zenodo Record 12748983](https://zenodo.or
 
 ## Notebook Visualizations
 See [`flood_mapping.ipynb`](flood_mapping.ipynb) for executable code and embedded outputs covering country/event distributions, `rasterio` metadata audit tables, Sentinel-1 dual-band VV/VH + mask plots, and Sentinel-2 band composite + mask visualizations.
+
+
+---
+
+## Issue #83 — Event-Based Cross-Modal Dataset Splitting (`70:15:15`)
+
+- **Deliverables:**
+  - [`event_splitting.ipynb`](./event_splitting.ipynb): Reproducible (`RANDOM_SEED = 42`) end-to-end event-based splitting workflow, leakage proofs, and visual diagnostics.
+  - [`splits.csv`](./splits.csv): Full manifest covering all **24,277** STURM-Flood patches (`21,602` Sentinel-1 + `2,675` Sentinel-2) with `sensor`, `tile_id`, `ems_code`, `aoi_code`, `event_type`, `country`, `split`, `valid_pixels`, `water_pixels`, `nodata_pixels`, and `water_pct`.
+- **Cross-Modal Leakage Prevention:** Across `60` unique EMS flood events, `16` events (and `898` identical tile filenames) span both Sentinel-1 and Sentinel-2. Grouping strictly on `ems_code` keeps every event's S1 and S2 imagery and masks locked into a single split (`train∩val = 0`, `train∩test = 0`, `val∩test = 0`; `898/898` co-registered pairs matched).
+- **Exact Pixel Scan & NoData (`99`) Exclusion:** All `397,754,368` pixels across the `24,277` ground-truth `Floodmaps/*.tif` masks were scanned directly, filtering `msk == 99` and `msk.nodata` before computing official binary water coverage (`val > 0`, matching `STURM-WEO/STURM-Flood` `utils/utility.py`). All released `Floodmaps/` TIFFs contain `0` pixels equal to `99` (GeoTIFF `nodata` tag `99.0`), with `29.09%` global water coverage (`20.98%` class `1` alone).
+
+### Summary Table
+
+| Split | Events | Cross-Modal Events | Total Images | Total Share | S1 Images | S2 Images | Water % (excl. `99`) | S1 Water % | S2 Water % | NoData (`99`) Px |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `train` | 34 | 7 | 16,991 | 69.99% | 15,114 (69.97%) | 1,877 (70.17%) | 29.06% | 28.83% | 30.95% | 0 |
+| `val` | 13 | 3 | 3,645 | 15.01% | 3,246 (15.03%) | 399 (14.92%) | 29.05% | 30.18% | 19.89% | 0 |
+| `test` | 13 | 6 | 3,641 | 15.00% | 3,242 (15.01%) | 399 (14.92%) | 29.25% | 30.47% | 19.40% | 0 |
+| **Total** | **60** | **16** | **24,277** | **100.00%** | **21,602** | **2,675** | **29.09%** | **29.28%** | **27.58%** | **0** |
