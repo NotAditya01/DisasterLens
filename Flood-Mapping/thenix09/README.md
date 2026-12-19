@@ -138,3 +138,155 @@ The dataset structure, image properties, pixel values and flood masks were explo
 
 No model training was performed, and the dataset is not included in the repository.
 
+
+
+\## Random Forest Baseline
+
+
+
+\### Objective
+
+
+
+Train and compare separate Random Forest classifiers for flood detection using Sentinel-1 and Sentinel-2 satellite imagery.
+
+
+
+\### Dataset Splitting
+
+
+
+The event-based splits from `PRAVIN-952006/splits.csv` were reused. Event overlap and image-mask paths were independently verified before training.
+
+The test split was not used for training or hyperparameter tuning.
+
+
+
+\### Sampling Strategy
+
+
+
+Random seed: 42
+
+Training tiles: 1,000 per sensor
+
+Validation tiles: 300 per sensor
+
+Maximum sampled pixels per tile: 200
+
+Sentinel-1 features: 2 bands
+
+Sentinel-2 features: 9 bands
+
+Class 1 was treated as flooded.
+
+Classes 0, 2 and 3 were treated as non-flooded.
+
+Other mask classes, including reservoirs, lakes and NoData, were excluded.
+
+Non-finite feature values were removed.
+
+
+
+| Sensor | Training pixels | Validation pixels |
+
+|---|---:|---:|
+
+| Sentinel-1 | 199326 | 58428 |
+
+| Sentinel-2 | 200000 | 59400 |
+
+
+
+\### Model Training
+
+
+
+Three Random Forest configurations were evaluated for each sensor using different numbers of trees and maximum depths.
+
+Balanced class weights were used to address class imbalance. The minimum samples per leaf was set to 5. The best models were selected using validation F1 score.
+
+
+
+| Sensor | Trees | Maximum depth |
+
+|---|---:|---:|
+
+| Sentinel-1 | 50 | 10 |
+
+| Sentinel-2 | 100 | 20 |
+
+
+
+\### Validation Results
+
+
+
+| Metric | Sentinel-1 | Sentinel-2 |
+
+|---|---:|---:|
+
+| Accuracy | 0.8450 | 0.9178 |
+
+| Precision | 0.3555 | 0.5170 |
+
+| Recall | 0.8229 | 0.5546 |
+
+| F1 Score | 0.4965 | 0.5351 |
+
+| IoU | 0.3302 | 0.3653 |
+
+
+
+\### Observations
+
+
+
+Sentinel-2 achieved a higher F1 score and IoU on its sampled validation set. Sentinel-1 achieved higher recall but generated more false positives.
+
+Increasing model complexity reduced Sentinel-1 validation performance, while Sentinel-2 showed a small improvement.
+
+The validation sets contained fewer flooded pixels than the training sets. Therefore, accuracy alone was not sufficient for model selection.
+
+The results are based on sampled pixels from separate sensor validation sets and do not establish performance on unseen test events.
+
+
+
+\### Saved Models
+
+
+
+`models/sentinel1\_rf.joblib`
+
+`models/sentinel2\_rf.joblib`
+
+Both models were reloaded and their predictions were verified against the original trained models.
+
+
+
+\### Reproduction
+
+
+
+1.Download the STURM-Flood dataset.
+
+2.Place `archive.zip` on the Desktop or update the dataset path.
+
+3.Install NumPy, Pandas, Rasterio, Matplotlib, Scikit-learn and Joblib.
+
+4.Open `random\_forest\_baseline.ipynb`.
+
+5.Run all cells in order.
+
+
+
+\### References
+
+Dataset: https://zenodo.org/records/12748983
+
+Research paper: https://doi.org/10.1080/20964471.2025.2458714
+
+Event-based splits: `Flood-Mapping/PRAVIN-952006/splits.csv`
+
+
+
