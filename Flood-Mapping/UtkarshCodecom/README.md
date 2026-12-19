@@ -36,3 +36,27 @@ Main observations:
 To rerun: install `rasterio numpy pandas matplotlib`, unzip the Zenodo dataset and set `FLOOD_DATA_DIR` to its `Dataset` folder.
 
 The notebook and this summary were written with help from Claude.
+
+## Random Forest Baseline (Issue #98)
+Notebook: [`random_forest.ipynb`](random_forest.ipynb). Saved models: [`models/`](models).
+
+- **Splits:** event-based train / val split from `../PRAVIN-952006/splits.csv` (Issue #83). The test split is not used.
+- **Sampling:** per sensor, 600 train and 200 validation tiles (taking turns between flood events), 200 random pixels per tile. Water is any mask value above 0; mask 99 and non-finite pixels are dropped. Only part of the dataset's images were downloaded (about 630 train and 210 validation tiles per sensor), so the tiles are sampled from those. With the full dataset the sample, and the scores, would differ.
+- **Features:** the raw band values of one pixel (2 for Sentinel-1, 9 for Sentinel-2).
+- **Tuning:** `max_depth`, `min_samples_leaf` and `class_weight` chosen by water IoU on validation (60 trees).
+
+| Validation (water class) | IoU | F1 | Precision | Recall |
+|---|---|---|---|---|
+| Sentinel-1 | 0.616 | 0.762 | 0.818 | 0.713 |
+| Sentinel-2 | 0.514 | 0.679 | 0.679 | 0.678 |
+
+The two sensors are scored on different tiles and events, so the comparison is not exact.
+
+**What I observed:**
+- radar did better, water is less clear in optical images
+- it makes one ml model better while make worse other
+- it misses thin rivers and marks dark fields as water
+
+To rerun: install `rasterio numpy pandas matplotlib scikit-learn joblib`, set `FLOOD_DATA_DIR` to the dataset's `Dataset` folder and run the notebook from this folder.
+
+The code and this section were drafted with Claude; the observations are my own.
