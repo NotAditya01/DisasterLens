@@ -16,4 +16,21 @@ What I found from the metadata and sampled GeoTIFFs (with `nodata=99` excluded b
 3. Move to a U-Net style segmentation model and track IoU, Dice, and F1.
 4. Plot predictions next to ground truth masks to inspect false positives.
 
-No raw datasets or weights are stored here.
+No raw datasets are stored here.
+
+## Random Forest baseline (#98)
+
+Run [random_forest.ipynb](random_forest.ipynb) from this directory. Extract [Dataset.zip](https://zenodo.org/records/12748983) outside the repo and set `STURM_FLOOD_DIR` to the extracted `Dataset` directory containing `Sentinel1` and `Sentinel2`. I used Python 3.12 with NumPy 2.5.5, rasterio 1.5.2, SciPy 1.18.1, scikit-learn 1.10.0 and joblib 1.6.0.
+
+I used the [event split merged in #96](../mansisaoji/splits.csv). The notebook checks that every event belongs to one split across both sensors. With seed 98, I sampled up to three tiles per event per sensor and up to 512 training pixels per tile. This limits the influence of events with thousands of tiles. I kept every eligible validation pixel in the sampled tiles. The target is mask 1 versus 0. I skipped codes 2–5 and 99, masked bands and nonfinite values. No test tiles were read.
+
+For Sentinel-1 I used both bands followed by their 5×5 local means to smooth radar speckle. For Sentinel-2 I used the nine bands in file order. Each forest has 48 trees and at least eight training samples per leaf. I picked the highest validation intersection over union (IoU) across two depths, two class weighting options and three probability cutoffs. [All 24 results](validation.csv) include the confusion counts.
+
+| Sensor | Train pixels | Validation pixels | Depth | Precision | Recall | F1 | IoU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sentinel-1 | 30,720 | 602,963 | 6 | 0.285 | 0.273 | 0.279 | 0.162 |
+| Sentinel-2 | 24,064 | 184,128 | 10 | 0.835 | 0.491 | 0.619 | 0.448 |
+
+Both selected forests use balanced weights and a 0.7 cutoff. Each saved file contains the fitted forest under `model` and the threshold under `cutoff`. Use `model.predict_proba(X)[:, 1] > cutoff` with the features above. The notebook reloads each file and verifies the validation counts.
+
+The radar model missed 13,530 of 18,605 positive pixels. With the same depth and weighting, lowering its cutoff to 0.3 found more positives but produced 292,019 false alarms. Sentinel-2 had fewer false alarms, though it still missed about half the positives. The sensors cover different events and the validation samples differ in size (42 radar tiles and 12 optical tiles), so this comparison can't isolate the effect of sensor choice.
