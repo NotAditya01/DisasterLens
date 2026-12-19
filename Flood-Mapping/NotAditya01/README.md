@@ -24,13 +24,19 @@ Run [random_forest.ipynb](random_forest.ipynb) from this directory. Extract [Dat
 
 I used the [event split merged in #96](../mansisaoji/splits.csv). The notebook checks that every event belongs to one split across both sensors. With seed 98, I sampled up to three tiles per event per sensor and up to 512 training pixels per tile. This limits the influence of events with thousands of tiles. I kept every eligible validation pixel in the sampled tiles. The target is mask 1 versus 0. I skipped codes 2–5 and 99, masked bands and nonfinite values. No test tiles were read.
 
-For Sentinel-1 I used both bands followed by their 5×5 local means to smooth radar speckle. For Sentinel-2 I used the nine bands in file order. Each forest has 48 trees and at least eight training samples per leaf. I picked the highest validation intersection over union (IoU) across two depths, two class weighting options and three probability cutoffs. [All 24 results](validation.csv) include the confusion counts.
+For Sentinel-1 I kept the two radar bands and their 5 by 5 averages. I added six values per pixel by subtracting each band's local mean at widths of 5, 15 and 41 pixels. This gives the forest some context about the surrounding terrain. Sentinel-2 uses the nine bands in file order.
 
-| Sensor | Train pixels | Validation pixels | Depth | Precision | Recall | F1 | IoU |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Sentinel-1 | 30,720 | 602,963 | 6 | 0.285 | 0.273 | 0.279 | 0.162 |
-| Sentinel-2 | 24,064 | 184,128 | 10 | 0.835 | 0.491 | 0.619 | 0.448 |
+I used 48 trees with at least eight samples per leaf. I chose the highest class 1 intersection over union (IoU) on validation. The [results](validation.csv) include every cutoff in the final comparison. Each saved file has a fitted forest under `model` and a `cutoff`. For radar, use `radar_features(bands, 'contrast')` from the notebook before applying `model.predict_proba(X)[:, 1] > cutoff`.
 
-Both selected forests use balanced weights and a 0.7 cutoff. Each saved file contains the fitted forest under `model` and the threshold under `cutoff`. Use `model.predict_proba(X)[:, 1] > cutoff` with the features above. The notebook reloads each file and verifies the validation counts.
+| Sensor | Train pixels | Validation pixels | Depth | Weight | Cutoff | Precision | Recall | F1 | IoU |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Sentinel-1 | 30,720 | 602,963 | 8 | uniform | 0.475 | 0.344 | 0.292 | 0.315 | 0.187 |
+| Sentinel-2 | 24,064 | 184,128 | 10 | balanced | 0.700 | 0.835 | 0.491 | 0.619 | 0.448 |
 
-The radar model missed 13,530 of 18,605 positive pixels. With the same depth and weighting, lowering its cutoff to 0.3 found more positives but produced 292,019 false alarms. Sentinel-2 had fewer false alarms, though it still missed about half the positives. The sensors cover different events and the validation samples differ in size (42 radar tiles and 12 optical tiles), so this comparison can't isolate the effect of sensor choice.
+### What changed on the 42 radar validation tiles
+
+The original forest found 5,075 flooded pixels and raised 12,738 false alarms (F1 0.279). With local contrast it found 5,426 and raised 10,370 false alarms. It still missed 13,179 of 18,605 flooded pixels.
+
+I checked whether finer tuning alone explained the gain. With the same depth, weight and cutoff options, the original inputs reached F1 0.288. Using the five radar features described in [#101](https://github.com/opencodeiiita/DisasterLens/pull/101) reached 0.265 on my samples. This compares feature sets only. That submission uses a different split and counts all positive mask codes as water.
+
+I used the validation data to choose the features and settings, so these scores may be optimistic. The optical sample covers 12 tiles and a different mix of events. I can't attribute the gap between sensors to the imagery alone.
