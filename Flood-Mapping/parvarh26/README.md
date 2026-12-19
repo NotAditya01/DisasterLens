@@ -44,3 +44,29 @@ See [`flood_mapping.ipynb`](flood_mapping.ipynb) for executable code and embedde
 | `val` | 13 | 3 | 3,645 | 15.01% | 3,246 (15.03%) | 399 (14.92%) | 29.05% | 30.18% | 19.89% | 0 |
 | `test` | 13 | 6 | 3,641 | 15.00% | 3,242 (15.01%) | 399 (14.92%) | 29.25% | 30.47% | 19.40% | 0 |
 | **Total** | **60** | **16** | **24,277** | **100.00%** | **21,602** | **2,675** | **29.09%** | **29.28%** | **27.58%** | **0** |
+
+---
+
+## Issue #98 - Random Forest Baseline (Sentinel-1 & Sentinel-2)
+
+- **Deliverables:**
+  - [`random_forest_baseline.ipynb`](./random_forest_baseline.ipynb): Executed end-to-end training, validation tuning, feature importance, confusion matrices, and qualitative prediction maps (`RANDOM_SEED = 42`).
+  - [`models/rf_sentinel1.joblib`](./models/rf_sentinel1.joblib) (`0.67 MB`) & [`models/rf_sentinel2.joblib`](./models/rf_sentinel2.joblib) (`0.47 MB`): Best tuned Random Forest bundles (model + feature names + hyperparameters + validation metrics).
+  - [`rf_tuning_results.csv`](./rf_tuning_results.csv) & [`rf_validation_comparison.csv`](./rf_validation_comparison.csv): Full 6-config validation sweep per sensor and side-by-side comparison.
+
+### Sampling Strategy & Features
+- **Event Isolation (`splits.csv`):** Strictly trains on `train` events and evaluates/tunes on `val` events (`test` split untouched).
+  - **Sentinel-1:** `116` train tiles across `29` events (`69,600` sampled pixels, `46.24%` water) and `36` val tiles across `9` events (`90,000` sampled pixels, `14.41%` water). Features (`5`): `VV`, `VH`, `VV_minus_VH`, `VH_over_VV`, `SAR_mag`.
+  - **Sentinel-2:** `36` train tiles across `12` events (`21,600` sampled pixels, `47.31%` water) and `21` val tiles across `7` events (`52,500` sampled pixels, `35.08%` water). Features (`12`): `B2-B8, B11, B12`, `NDWI`, `MNDWI`, `NDVI`.
+- **Train vs Val Sampling:** Training uses class-stratified capped sampling (`<= 600` valid pixels/tile, up to `300` water + `300` non-water) so every event contributes evenly without letting single tiles dominate. Validation uses uniform random sampling (`<= 2,500` valid pixels/tile) to preserve each unseen event's natural flood ratio. All NoData pixels (`99`, S1 `0.0`, S2 `NaN`) are filtered before feature computation.
+
+### Validation Results & Key Observations
+
+| Sensor | Best Params (`n_est / depth / min_leaf / cw`) | Val Accuracy | Val Precision | Val Recall | Val F1 | Val IoU | Val ROC-AUC |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Sentinel-1 (SAR)** | `60 / 8 / 10 / None` | 0.8952 | 0.6053 | 0.7838 | **0.6831** | **0.5187** | **0.9034** |
+| **Sentinel-2 (Optical)** | `60 / 8 / 10 / None` | 0.7669 | 0.8233 | 0.4272 | 0.5625 | 0.3913 | 0.8558 |
+
+1. **Regularization beats depth under event-based splits:** Across both sensors, shallower regularized trees (`max_depth=8, min_samples_leaf=10`) outperformed deeper configs (`max_depth=12` or `16`), which overfit training-event backscatter/reflectance distributions and dropped on unseen validation events.
+2. **Stratified train sampling vs `class_weight="balanced"`:** Because stratified per-tile train sampling already provides ~46-47% water pixels, adding `class_weight="balanced"` pushes recall slightly higher (`0.8136` on S1) at the cost of precision (`0.5351`), lowering overall F1.
+3. **SAR vs Optical trade-off:** Sentinel-1 achieved stronger F1 (`0.6831` vs `0.5625`) and ROC-AUC (`0.9034` vs `0.8558`) with high flood recall (`0.7838`), helped by cloud-independent SAR signals and broader event coverage (`29` train events). Sentinel-2 achieved higher precision (`0.8233`) when clear optical water indices (`NDWI`/`MNDWI`) matched, but lower recall (`0.4272`) across unseen cloud/turbidity conditions.
