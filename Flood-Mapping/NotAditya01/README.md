@@ -32,7 +32,7 @@ I used Python 3.12 with NumPy 2.5.5, rasterio 1.5.2, SciPy 1.18.1, scikit-learn 
 
 ### How I picked the samples
 
-I used the [event split from #96](../mansisaoji/splits.csv). The notebook checks that each flood event stays in one split across both sensors. I left the test images untouched.
+I reused Mansi's (`mansisaoji`) [event split from #96](../mansisaoji/splits.csv) directly. The notebook checks that each flood event stays in one split across both sensors. I left the test images untouched.
 
 Some events have thousands of tiles. To keep them from dominating the results, I picked up to three tiles per event for each sensor using seed 98. I sampled up to 512 pixels per training tile and kept every usable pixel on the selected validation tiles.
 
