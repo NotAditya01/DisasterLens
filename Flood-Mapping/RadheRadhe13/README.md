@@ -77,3 +77,31 @@ Therefore, now water pixels of each event is precomputed first(Sentinel 1 and Se
 ### Key Observations
 - Enforcing event-level separation prevents spatial data leakage across neighboring tiles and across sensor modalities (SAR and optical) from the same flood event.
 - Balancing water pixel ratios and sensor counts alongside total image counts keeps `train`, `val`, and `test` close to the target 70:15:15 ratio while maintaining healthy Sentinel-2 coverage (~400 tiles each in `val` and `test`) and realistic water distributions across all three splits.
+
+## Random Forest Baseline (Issue #4)
+
+### Approach & Sampling 
+So basically we train two separate Random Forest models; one on data from Sentinel 1 and the other on data from Sentinel 2. This is purely because both of them have different input features of the data(S1-radar, S2-optical) and for Random Forests to work properly, input features must be defined. We sample pixels from the tiles(using all of them would be too RAM exhaustive) because Random Forests runs on Tabular data, in this case DataFrames, and we use pixels to create rows(excluding outliers and any NaN’s). The pixels are sampled from tiles according to previously done data splits. 
+
+After sampling and visualising the data, a drawback emerged on observation- 
+in the pixels being sampled from a tile, each pixels only represents its band values, and no information about the neighbouring tiles. Since in flood mapping, water forms contiguous regions, ignoring this neighbouring space would result in high cases of catching interference noise and isolated dark shadows(seen as water pixels). Along with this, a high amount of data is discarded, and many times pixels with water would not be samples in tiles. To prevent his, we use- 
+
+A) instead of pure random sampling, explicitly sample up to K water pixels and K land pixels from every tile that contains water. That guarantees rare water pixels aren't skipped in mostly-dry tiles.
+
+B) Before sampling pixels, run a 3×3 moving average over each band using scipy.ndimage.uniform_filter. Append those smoothed values as extra columns for each pixel. That gives every pixel a small "window" of its neighbors and directly reduces interference data. 
+
+### Validation Comparison
+Now that sampling is done, the train and val sets are defined(val set is strictly used for fine tuning), and training and fine-tuning on the basis of validation data is done. 
+For fine-tuning, F1 is used as the metric, as calculating the decision threshold may result in a Precision-Recall Tradeoff, and only selecting one metric would be detrimental to further tuning. Accuracy is also not used, as water is minority, and the model may predict land and get considerable accuracy as well. Thus F1 as the Harmonic Mean of the 2 is used, the higher the better. 
+Max depth and minimum sample leaves are also tuned, as Random Forests would cause heavy overfitting at times as well. 
+Tuned `n_estimators`, `max_depth`, `min_samples_leaf`, and `class_weight` on `val` using F1-score as the selection metric.
+
+| Sensor | `n_estimators` | `max_depth` | `min_samples_leaf` | `class_weight` | Accuracy | Precision | Recall | F1 | IoU | Model Size |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Sentinel-1 (SAR) | 100 | 10 | 10 | `balanced` | 0.7613 | 0.3596 | 0.6731 | 0.4687 | 0.3061 | 3.23 MB |
+| Sentinel-2 (Optical) | 100 | 10 | 10 | `None` | 0.8224 | 0.4122 | 0.7650 | 0.5358 | 0.3659 | 2.96 MB |
+
+### Observations & Trade-offs
+- **Optical vs. SAR:** Sentinel-2 outperformed Sentinel-1 on all metrics (`F1: 0.5358` vs `0.4687`), as multispectral bands separate water more cleanly than SAR backscatter, though S1 remains necessary under cloud cover.
+- **Regularization:** Shallower trees (`max_depth=10`, `min_samples_leaf=10`) generalized better to unseen validation flood events than deeper trees and kept saved `.joblib` models compact.
+- **Limitations:** Even with `3×3` local means, pixel-level Random Forests lack broader spatial context, leading to high Recall (`0.67–0.77`) but lower Precision (`0.36–0.41`) due to false positives. This motivates moving to a spatial segmentation model (U-Net) next.
