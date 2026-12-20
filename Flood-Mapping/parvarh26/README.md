@@ -58,7 +58,7 @@ See [`flood_mapping.ipynb`](flood_mapping.ipynb) for executable code and embedde
 - **Event Isolation (`splits.csv`):** Strictly trains on `train` events and evaluates/tunes on `val` events (`test` split untouched).
   - **Sentinel-1:** `116` train tiles across `29` events (`69,600` sampled pixels, `46.24%` water) and `36` val tiles across `9` events (`90,000` sampled pixels, `14.41%` water). Features (`5`): `VV`, `VH`, `VV_minus_VH`, `VH_over_VV`, `SAR_mag`.
   - **Sentinel-2:** `36` train tiles across `12` events (`21,600` sampled pixels, `47.31%` water) and `21` val tiles across `7` events (`52,500` sampled pixels, `35.08%` water). Features (`12`): `B2-B8, B11, B12`, `NDWI`, `MNDWI`, `NDVI`.
-- **Train vs Val Sampling:** Training uses class-stratified capped sampling (`<= 600` valid pixels/tile, up to `300` water + `300` non-water) so every event contributes evenly without letting single tiles dominate. Validation uses uniform random sampling (`<= 2,500` valid pixels/tile) to preserve each unseen event's natural flood ratio. All NoData pixels (`99`, S1 `0.0`, S2 `NaN`) are filtered before feature computation.
+- **Train vs Val Sampling:** Training uses class-stratified capped sampling (`<= 600` valid pixels/tile, up to `300` water + `300` non-water) so each tile contributes at most `600` balanced pixels without letting large tiles dominate (capping is per tile rather than per event). Validation uses uniform random sampling (`<= 2,500` valid pixels/tile) to preserve each unseen event's natural flood ratio. All NoData pixels (`99`, S1 `0.0`, S2 `NaN`) are filtered before feature computation.
 
 ### Validation Results & Key Observations
 
