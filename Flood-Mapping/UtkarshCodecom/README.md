@@ -41,22 +41,26 @@ The notebook and this summary were written with help from Claude.
 Notebook: [`random_forest.ipynb`](random_forest.ipynb). Saved models: [`models/`](models).
 
 - **Splits:** event-based train / val split from `../PRAVIN-952006/splits.csv` (Issue #83). The test split is not used.
-- **Sampling:** per sensor, 600 train and 200 validation tiles (taking turns between flood events), 200 random pixels per tile. Water is any mask value above 0; mask 99 and non-finite pixels are dropped. Only part of the dataset's images were downloaded (about 630 train and 210 validation tiles per sensor), so the tiles are sampled from those. With the full dataset the sample, and the scores, would differ.
+- **Target:** flood is **mask value 1 only**. Every other value (0 and 2 to 5) counts as not flood, and mask 99 and non-finite pixels are dropped. An earlier version of this notebook treated every value above 0 as water; the reviewer asked for flood only, so the models were retrained and the scores below replace the old ones.
+- **Sampling:** per sensor, 600 train and 200 validation tiles (taking turns between flood events), 200 random pixels per tile. Only part of the dataset's images were downloaded (about 630 train and 210 validation tiles per sensor), so the tiles are sampled from those. With the full dataset the sample, and the scores, would differ. Flood is 15.5% (Sentinel-1) and 25.2% (Sentinel-2) of the train pixels, but only 4.6% and 6.8% of the validation pixels.
 - **Features:** the raw band values of one pixel (2 for Sentinel-1, 9 for Sentinel-2).
-- **Tuning:** `max_depth`, `min_samples_leaf` and `class_weight` chosen by water IoU on validation (60 trees).
+- **Tuning:** `max_depth`, `min_samples_leaf` and `class_weight` chosen by flood IoU on validation (60 trees).
 
-| Validation (water class) | IoU | F1 | Precision | Recall |
+| Validation (flood class) | IoU | F1 | Precision | Recall |
 |---|---|---|---|---|
-| Sentinel-1 | 0.616 | 0.762 | 0.818 | 0.713 |
-| Sentinel-2 | 0.514 | 0.679 | 0.679 | 0.678 |
+| Sentinel-1 (`class_weight="balanced"`) | 0.174 | 0.296 | 0.188 | 0.695 |
+| Sentinel-2 (no class weight) | 0.284 | 0.443 | 0.468 | 0.420 |
+
+For reference, predicting "no flood" everywhere gets 95.4% (Sentinel-1) and 93.2% (Sentinel-2) accuracy, so accuracy is not a useful score here.
 
 The two sensors are scored on different tiles and events, so the comparison is not exact.
 
-**What I observed:**
-- radar did better, water is less clear in optical images
-- it makes one ml model better while make worse other
-- it misses thin rivers and marks dark fields as water
+**What the results show** (from the notebook output and the prediction maps in section 5):
+- With flood as the only target, both scores fall a lot compared with the "any water" target (Sentinel-1 IoU 0.616 to 0.174, Sentinel-2 0.514 to 0.284), and Sentinel-2 now scores higher than Sentinel-1.
+- `class_weight` matters in opposite directions. Sentinel-1 needs `"balanced"` (IoU 0.17, against 0.01 to 0.03 without it, where it almost never predicts flood). Sentinel-2 is better without it (0.28, against 0.24 to 0.26 with it).
+- Sentinel-1 finds most flood pixels (recall 0.70) but only 19% of its flood predictions are right. On the sample tiles it also marks a river as flood where the true flood mask is empty.
+- Sentinel-2 flood masks are mostly thin lines of a pixel or two. On the sample tiles the model predicts almost no flood and misses them.
 
 To rerun: install `rasterio numpy pandas matplotlib scikit-learn joblib`, set `FLOOD_DATA_DIR` to the dataset's `Dataset` folder and run the notebook from this folder.
 
-The code and this section were drafted with Claude; the observations are my own.
+The code and this section were drafted with Claude.
