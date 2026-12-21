@@ -52,9 +52,35 @@ All 5 automated assertions in `create_splits.py` and `event_based_splitting.ipyn
 - `max_splits_per_event = 1` (all `16` cross-sensor events remain atomic)
 - Exact `70.00% / 15.00% / 15.00%` tile distribution across `24,277` rows with `0` missing values
 
+## Random Forest Baseline (Issue #4 / #98)
+
+### 1. Sampling Strategy & Feature Settings
+- **Event-Disjoint Splits Only:** Loaded strictly `train` and `val` tiles from `splits.csv` (zero event overlap between `train` and `val`; `test` split is never touched).
+- **NoData & Binary Target:** Excluded `mask == 99` pixels and non-finite values; mapped water/flood classes `{1, 2, 3}` → `1` and background `0` → `0`, while also tracking Flood-Only (`Class 1`) Recall.
+- **Pixel Sampling (`SEED = 42`):**
+  - *Train:* Stratified per-tile sampling (up to `1,000` positive + `1,000` negative valid pixels per tile) to counter ~80% background imbalance — **Sentinel-1:** `13,291` px across `9` tiles (`8` events, `32.29%` pos); **Sentinel-2:** `16,504` px across `10` tiles (`6` events, `39.41%` pos).
+  - *Validation:* Unbalanced random sampling (`1,500` valid pixels/tile) to preserve true class prevalence — **Sentinel-1:** `10,500` px across `7` tiles (`4` unseen events, `6.74%` pos); **Sentinel-2:** `4,500` px across `3` tiles (`3` unseen events, `1.09%` pos).
+- **Features:**
+  - *Sentinel-1 (5):* `VV`, `VH`, `VV - VH`, `VV / (|VH| + 1e-6)`, and `sqrt(VV² + VH²)`.
+  - *Sentinel-2 (12):* 9 optical bands (`B02–B12`) + bounded signed `NDWI`, `MNDWI`, and `NDVI` proxies.
+
+### 2. Validation Tuning & Sensor Comparison
+
+| Sensor | Best Tuned Hyperparameters | Best Thr | Val F1 | Val IoU | Precision | Recall | ROC-AUC | PR-AUC | Flood (Cls 1) Recall | Saved Model |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| **Sentinel-1 (SAR)** | `n_estimators=150, max_depth=14, min_samples_leaf=10, class_weight="balanced"` | `0.575` | **0.2221** | **0.1249** | 0.2268 | 0.2175 | 0.6218 | **0.1637** | 0.0806 | `models/rf_sentinel1.joblib` (`2.97 MB`) |
+| **Sentinel-2 (Optical)** | `n_estimators=100, max_depth=14, min_samples_leaf=10, class_weight=None` | `0.550` | 0.1092 | 0.0578 | 0.0635 | **0.3878** | **0.7619** | 0.0691 | **0.4250** | `models/rf_sentinel2.joblib` (`2.16 MB`) |
+
+### 3. Observations
+- **Stronger Ranking on Sentinel-2, Tougher Prevalence on Unseen Events:** Sentinel-2 reaches **0.7619 ROC-AUC** and **42.5% Class-1 flood recall** (driven mainly by `NDWI_signed` `0.185`, `MNDWI_signed` `0.182`, `NDVI_signed` `0.134`, and `B11` `0.118`), whereas its F1 (`0.1092`) is held down by false positives under the `1.09%` positive prevalence of the 3 unseen validation tiles.
+- **SAR Backscatter Limits for Pixel-Only RF:** Sentinel-1 achieves **0.2221 F1** / **0.1249 IoU** (`VH` `0.237` and `VV` `0.226` top importances), but without spatial context a pixel-wise Random Forest struggles with SAR speckle and dark non-water look-alikes — motivating spatial CNN/U-Net models next.
+
 ## Workspace Contents
 - `flood_mapping.ipynb` — Executed EDA notebook covering metadata inventory, `rasterio` GeoTIFF inspection, class imbalance plots, and Sentinel-1 / Sentinel-2 visualizations.
 - `create_splits.py` — Deterministic, event-grouped `70:15:15` splitting script with anti-leakage assertions and NoData-excluded pixel statistics.
-- `splits.csv` — Generated event-grouped split manifest (`24,277` rows: `sensor`, `ems_code`, `aoi_code`, `country`, `image_filename`, `mask_filename`, `split`).
+- `splits.csv` — Generated event-grouped split manifest (`24,277` rows).
 - `event_based_splitting.ipynb` — Executed verification notebook with split summary tables, sensor/water distribution charts, and anti-leakage checks.
-- `README.md` — Summary of dataset exploration findings and event-based splitting methodology.
+- `random_forest_baseline.ipynb` — Executed Random Forest baseline notebook for Sentinel-1 and Sentinel-2 with validation tuning, metrics, confusion matrices, ROC/PR curves, feature importances, and qualitative prediction maps.
+- `models/rf_sentinel1.joblib` & `models/rf_sentinel2.joblib` — Compressed saved tuned Random Forest models.
+- `rf_comparison_summary.json` — Machine-readable validation metrics and feature importance summary.
+- `README.md` — Summary of dataset exploration, event-based splitting, and Random Forest baseline methodology and results.
