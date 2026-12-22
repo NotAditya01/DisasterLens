@@ -64,3 +64,32 @@ The two sensors are scored on different tiles and events, so the comparison is n
 To rerun: install `rasterio numpy pandas matplotlib scikit-learn joblib`, set `FLOOD_DATA_DIR` to the dataset's `Dataset` folder and run the notebook from this folder.
 
 The code and this section were drafted with Claude.
+
+## SVM Baseline (Issue #113)
+Notebook: [`svm.ipynb`](svm.ipynb). Saved models and scalers: [`models/`](models) (`svm_*.joblib` and `scaler_*.joblib`; use the scaler first, then the SVM).
+
+- **Same data as the Random Forest:** the same event-based train / val split, the same 600 train and 200 validation tiles per sensor, 200 random pixels per tile, and the same target (**flood = mask value 1 only**). The test split is dropped as soon as the split file is read.
+- **Scaling:** one `StandardScaler` per sensor, **fitted on the train pixels only**. Validation pixels are only transformed with the train mean and standard deviation, so nothing from validation leaks in.
+- **Model:** `SVC` with an RBF kernel, trained on a random 40,000-pixel subset of the 120,000 train pixels, because the RBF kernel gets slow on large samples.
+- **Tuning:** 12 settings per sensor (`C` in 0.5, 2, 8; `gamma` in `"scale"`, 0.5; `class_weight` in none, `"balanced"`), chosen by flood IoU on validation. For Sentinel-1 `"scale"` is the same value as 0.5 (two bands), so those settings give the same result. The best `C` was the smallest one tried (0.5), so a smaller `C` might do slightly better.
+
+| Validation (flood class) | Best settings | IoU | F1 | Precision | Recall |
+|---|---|---|---|---|---|
+| Sentinel-1 SVM | C 0.5, gamma 0.5, balanced | 0.177 | 0.300 | 0.192 | 0.687 |
+| Sentinel-2 SVM | C 0.5, gamma scale, no weights | 0.289 | 0.448 | 0.488 | 0.414 |
+| Sentinel-1 Random Forest | (Issue #98) | 0.174 | 0.296 | 0.188 | 0.695 |
+| Sentinel-2 Random Forest | (Issue #98) | 0.284 | 0.443 | 0.468 | 0.420 |
+
+Flood is only 4.6% (Sentinel-1) and 6.8% (Sentinel-2) of the validation pixels, so predicting "no flood" everywhere scores 95.4% and 93.2% accuracy with IoU 0.
+
+**What the results show** (from the notebook output):
+- The SVM and the Random Forest are very close on both sensors (IoU 0.177 against 0.174, and 0.289 against 0.284).
+- `class_weight` matters a lot for Sentinel-1: with `"balanced"` the IoU is about 0.18, without it about 0.01, because the model then almost never predicts flood. For Sentinel-2 the unweighted model is the best (0.29, against 0.19 to 0.25 with `"balanced"`).
+- `C` and `gamma` changed the scores much less than `class_weight` did.
+
+**My observations:**
+Sentinel-2 scored better than Sentinel-1 (IoU 0.289 against 0.177). The SVM was slightly better than my Random Forest on both sensors (0.177 against 0.174, and 0.289 against 0.284), but the difference is small. Class weight mattered most: for Sentinel-1 "balanced" took the IoU from about 0.01 to 0.18, while for Sentinel-2 the plain model was best. The predictions miss some flooded areas and mark some dry areas as flood, probably because each pixel is judged alone without its neighbours. This follows my Random Forest project (Issue #98), which inspired me to try SVM on the same problem too.
+
+To rerun: install `rasterio numpy pandas matplotlib scikit-learn joblib`, set `FLOOD_DATA_DIR` to the dataset's `Dataset` folder and run `svm.ipynb` from this folder (about 10 minutes).
+
+The code and this section were drafted with Claude; the observations are my own.
