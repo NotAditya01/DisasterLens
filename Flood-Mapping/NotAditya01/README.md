@@ -60,3 +60,40 @@ I used these validation tiles to choose the settings, so scores on new events co
 ### Use the saved models
 
 Each file stores the forest under `model` and its probability threshold under `cutoff`. For radar, use `radar_features(bands, 'contrast')` from the notebook first. Arrange the inputs in `X` with one row per usable pixel, then use `model.predict_proba(X)[:, 1] > cutoff` to flag flooded pixels.
+
+## Mapping floods with U-Nets (#124)
+
+I built two U-Net models, one for Sentinel-1 radar (2 input bands) and one for Sentinel-2 optical (9 input bands). Each takes a 128 by 128 chip and returns one flood probability per pixel. I reuse the same split, class definition and tile sampling as the random forest work so the two approaches are directly comparable.
+
+### Setup
+
+The U-Net has four down blocks and four up blocks with 16 base filters, batch norm and ReLU, and a final 1 by 1 convolution for the single output. The decoder upsamples with bilinear interpolation followed by a 1 by 1 convolution instead of transposed convolutions, which keeps the output free of checkerboard artefacts, and I add a light Dropout2d(0.1) on the deepest encoder features and the bottleneck. Each model has about 1.81 million parameters and the checkpoints are around 7.3 MB. I train with AdamW at a learning rate of 0.0008 and weight decay 0.0001, a cosine schedule, gradient clipping at 1.0, a batch size of 8 and 40 epochs. I fix seed 98, standardise each band with the training pixel statistics only, and apply random flips and 90 degree rotations on training chips.
+
+### Loss and NoData
+
+Mask code 1 is flood and 0 is dry land, the same as the random forest notebook. Codes 2 through 5 and 99 are ignored everywhere. The loss mixes positive-weighted binary cross entropy (pos_weight 2.0) with a soft Dice term at 0.5 each, both weighted by a valid mask that is 1 only where the label is 0 or 1 and every band is finite. A unit test perturbs the logits at ignored pixels and confirms the loss change and gradient there are exactly zero.
+
+In the sampled tiles the mask never carried class 99. The ignored pixels were codes 2 through 5 (53,582 train and 85,165 validation for Sentinel-1, 32,478 train and 12,353 validation for Sentinel-2) plus 128 band gaps in the Sentinel-2 validation chips. Code 99 and codes 2 through 5 go through the same mask.
+
+### Split
+
+I read Mansi's [splits.csv](../mansisaoji/splits.csv), sample up to three tiles per event with seed 98, and assert every event sits in one split. That gives 60 train and 42 validation chips for Sentinel-1, and 47 train and 12 validation chips for Sentinel-2. The test events are never loaded.
+
+### Results against the random forest
+
+The table uses the 0.50 cutoff. The random forest scored IoU 0.187 (F1 0.315) on Sentinel-1 and IoU 0.448 (F1 0.619) on Sentinel-2.
+
+| Sensor | Accuracy | P | R | Specificity | F1 | IoU | ROC-AUC | PR-AUC | RF F1 | RF IoU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sentinel-1 | 0.958 | 0.343 | 0.393 | 0.976 | 0.366 | 0.224 | 0.795 | 0.226 | 0.315 | 0.187 |
+| Sentinel-2 | 0.962 | 0.663 | 0.525 | 0.986 | 0.586 | 0.414 | 0.708 | 0.470 | 0.619 | 0.448 |
+
+Sweeping the cutoff on validation only gave 0.500 for Sentinel-1 (no change) and 0.575 for Sentinel-2. At 0.575 the Sentinel-2 model reaches precision 0.778, recall 0.500, F1 0.609 and IoU 0.438, with accuracy 0.967 and specificity 0.992. The tuned cutoff was chosen on validation and the test set stayed untouched.
+
+The Sentinel-1 U-Net improved over my earlier run (IoU 0.210 to 0.224, F1 0.347 to 0.366) and clearly beats the random forest on the same tiles (IoU 0.224 against 0.187, F1 0.366 against 0.315), with recall rising from 0.292 to 0.393. Its best epoch was 8. Sentinel-2 is slightly below the earlier run and the random forest at the default cutoff, though the validation-only threshold tune closes most of the gap (IoU 0.438 against 0.448, F1 0.609 against 0.619). Its best epoch was 6, and the stronger regularisation plus weighted loss made validation IoU peak early and oscillate afterwards. ROC-AUC and PR-AUC are computed on valid pixels only; the random forest rows leave those blank because only P, R, F1 and IoU were saved.
+
+The per-epoch history is in [unet_training_history.csv](unet_training_history.csv) and the full comparison is in [unet_validation_comparison.csv](unet_validation_comparison.csv). The loss and validation curves are in [unet_sentinel1_curves.png](unet_sentinel1_curves.png) and [unet_sentinel2_curves.png](unet_sentinel2_curves.png), the RF versus U-Net bars are in [unet_vs_rf_comparison.png](unet_vs_rf_comparison.png), and the prediction galleries are in [unet_sentinel1_predictions.png](unet_sentinel1_predictions.png) and [unet_sentinel2_predictions.png](unet_sentinel2_predictions.png).
+
+### Run it
+
+Set `STURM_FLOOD_DIR` to the unzipped `Dataset` folder and run all cells in [unet_flood_mapping.ipynb](unet_flood_mapping.ipynb). The best checkpoints land in `unet_sentinel1_best.pt` and `unet_sentinel2_best.pt`.
